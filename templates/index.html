@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cyri - Phishing Assistant</title>
+<style>
+  body{font-family:Arial,sans-serif;max-width:720px;margin:20px auto;padding:0 14px;background:#f4f6f8;color:#222}
+  h1{margin-bottom:0} .sub{color:#666;margin-top:4px}
+  .card{background:#fff;padding:16px;border-radius:10px;margin:14px 0;box-shadow:0 1px 4px #0002}
+  textarea{width:100%;height:130px;box-sizing:border-box;padding:8px}
+  button{background:#2563eb;color:#fff;border:0;padding:10px 16px;border-radius:6px;cursor:pointer;margin-top:8px}
+  .warn{background:#fff7e0;padding:8px;border-radius:6px;font-size:14px}
+  .tag{display:inline-block;padding:4px 10px;border-radius:12px;color:#fff;font-weight:bold}
+  .red{background:#dc2626}.amber{background:#d97706}.green{background:#16a34a}
+  .a{white-space:pre-wrap} #chatbox{max-height:260px;overflow-y:auto;margin-bottom:8px}
+  .u{text-align:right;color:#1d4ed8}.a{color:#111;margin:6px 0}
+  input[type=text]{width:70%;padding:8px}
+</style>
+</head>
+<body>
+<h1>Cyri</h1>
+<p class="sub">Check suspicious emails and QR codes</p>
+
+<div class="card">
+  <div class="warn">Do not submit passwords, OTPs or private details. Content is sent to Google Gemini for analysis.</div>
+  <p><b>Paste email text:</b></p>
+  <textarea id="text"></textarea>
+  <p><b>or upload a QR image:</b></p>
+  <input type="file" id="qr" accept="image/*"><br>
+  <button onclick="analyze()">Analyze</button>
+</div>
+
+<div class="card" id="result" style="display:none"></div>
+
+<div class="card" id="chatcard" style="display:none">
+  <b>Ask Cyri a follow-up question</b>
+  <div id="chatbox"></div>
+  <input type="text" id="q" placeholder="e.g. What should I do now?">
+  <button onclick="ask()">Send</button>
+</div>
+
+<p class="sub">Cyri is a learning tool. Its results are not a guarantee that something is safe.</p>
+
+<script>
+let lastAnalysis = null, history = [];
+
+async function analyze(){
+  const fd = new FormData();
+  fd.append("text", document.getElementById("text").value);
+  const f = document.getElementById("qr").files[0];
+  if(f) fd.append("qr", f);
+  const box = document.getElementById("result");
+  box.style.display = "block"; box.textContent = "Analyzing...";
+  const r = await fetch("/analyze", {method:"POST", body:fd});
+  const d = await r.json();
+  if(d.error){ box.textContent = d.error; return; }
+  lastAnalysis = d; history = [];
+  const cls = d.category.includes("phishing") ? "red" : d.category.includes("caution") ? "amber" : "green";
+  box.innerHTML = `<span class="tag ${cls}">${d.category}</span>`
+    + (d.extracted ? `<p><b>Link found in QR:</b> ${esc(d.extracted)}</p>` : "")
+    + "<p><b>Reasons:</b></p><ul>" + d.reasons.map(x=>`<li>${esc(x)}</li>`).join("") + "</ul>"
+    + `<p><b>Advice:</b> ${esc(d.advice)}</p>`;
+  document.getElementById("chatcard").style.display = "block";
+  document.getElementById("chatbox").innerHTML = "";
+}
+
+async function ask(){
+  const input = document.getElementById("q"), q = input.value.trim();
+  if(!q) return;
+  input.value = "";
+  const cb = document.getElementById("chatbox");
+  cb.innerHTML += `<div class="u">${esc(q)}</div>`;
+  const r = await fetch("/chat", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({question:q, history:history, analysis:lastAnalysis})});
+  const d = await r.json();
+  cb.innerHTML += `<div class="a">${esc(d.reply)}</div>`;
+  cb.scrollTop = cb.scrollHeight;
+  history.push({role:"user",content:q},{role:"assistant",content:d.reply});
+}
+
+function esc(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+</script>
+</body>
+</html>

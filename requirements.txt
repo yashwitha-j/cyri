@@ -1,0 +1,5 @@
+flask
+gunicorn
+langchain-google-genai
+python-dotenv
+opencv-python-headless
